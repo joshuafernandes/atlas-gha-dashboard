@@ -37,7 +37,7 @@ import type {
   SecretScanAlert,
   RepoConfig,
 } from '@/types'
-import { getTokenForOwner } from './github-auth'
+import { getTokenForOwner, usingGitHubApp } from './github-auth'
 
 const GH_API = 'https://api.github.com'
 
@@ -74,6 +74,45 @@ async function ghJson<T>(path: string, token: string): Promise<T> {
     })
   }
   return res.json() as Promise<T>
+}
+
+/**
+ * List all non-archived repos for an org or user that the token can access.
+ *
+ * GitHub App: lists the installation's repos (/installation/repositories), so
+ * only repos the app has been granted show up. /orgs/{owner}/repos can't be
+ * used here because it also returns every public repo in the org.
+ * PAT: tries /orgs/{owner}/repos and falls back to /users/{owner}/repos on 404.
+ */
+export async function listOwnerRepos(owner: string): Promise<RepoConfig[]> {
+  type GhRepo = { name: string; archived: boolean; owner: { login: string } }
+  const token = await getTokenForOwner(owner)
+  const fetchAll = async (base: string, unwrap: (body: unknown) => GhRepo[]) => {
+    const all: GhRepo[] = []
+    for (let page = 1; ; page++) {
+      const sep = base.includes('?') ? '&' : '?'
+      const batch = unwrap(await ghJson<unknown>(`${base}${sep}per_page=100&page=${page}`, token))
+      all.push(...batch)
+      if (batch.length < 100) return all
+    }
+  }
+
+  let repos: GhRepo[]
+  if (usingGitHubApp()) {
+    repos = await fetchAll('/installation/repositories', (b) => (b as { repositories: GhRepo[] }).repositories)
+  } else {
+    try {
+      repos = await fetchAll(`/orgs/${owner}/repos?type=all`, (b) => b as GhRepo[])
+    } catch (err) {
+      if ((err as { status?: number }).status !== 404) throw err
+      repos = await fetchAll(`/users/${owner}/repos?type=all`, (b) => b as GhRepo[])
+    }
+  }
+
+  return repos
+    // A pinned GITHUB_APP_INSTALLATION_ID may belong to a different owner
+    .filter((r) => !r.archived && r.owner.login.toLowerCase() === owner.toLowerCase())
+    .map((r) => ({ owner, name: r.name }))
 }
 
 /**

@@ -10,7 +10,7 @@
 //   Pull Requests   /prs            — CI status per open PR
 //   Workflows       /workflows      — analytics, sparklines, metrics
 //   Code Scanning   /code-scanning  — open security alerts (requires security_events scope)
-//   Dependabot      /dependabot-alerts — open vulnerability alerts (requires vulnerability_alerts scope)
+//   Dependency Alerts /dependency-alerts — open vulnerable dependency alerts (requires vulnerability_alerts scope)
 //
 // Bottom section contains:
 //   ThemeToggle     — switches the main content area between light and dark
@@ -57,8 +57,8 @@ const navItems = [
     icon: ShieldAlert,
   },
   {
-    label: 'Dependabot',
-    href: '/dependabot-alerts',
+    label: 'Dependency Alerts',
+    href: '/dependency-alerts',
     icon: Bug,
   },
   {
@@ -128,7 +128,10 @@ export function Sidebar() {
         <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-600 shrink-0">
           <LayoutDashboard className="h-4 w-4 text-white" />
         </div>
-        <span className="font-semibold text-sm text-sidebar-foreground truncate">GHA Dashboard</span>
+        <div className="flex flex-col leading-tight">
+          <span className="font-semibold text-sm text-sidebar-foreground">Atlas</span>
+          <span className="text-[10px] text-sidebar-foreground/60">GitHub Dashboard</span>
+        </div>
       </div>
 
       {/* Navigation links */}

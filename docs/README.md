@@ -2,34 +2,33 @@
 # Atlas — GitHub Actions & Security Dashboard
 
 **A self-hosted GitHub Actions and security dashboard for multiple repos: CI status, workflow
-analytics, PRs, and Dependabot, code scanning and secret scanning alerts with fix guidance.**
+analytics, PRs, dependency, code scanning and secret scanning alerts with fix guidance.**
 
 GitHub's built-in views make it hard to see CI health across many repositories at once. CircleCI has
 a dashboard like this but GitHub Actions doesn't, so... this is my attempt at one.
+
+## Screenshots
+
+![Atlas GitHub Dashboard: workflow analytics with success rate, duration and run history per workflow](img/ci.jpg)
+
+Pull requests with CI status
+![Atlas GitHub Dashboard: pull requests with live CI build status](img/prs.jpg)
+
+Code scanning alerts
+![Atlas GitHub Dashboard: code scanning alerts with fix guidance](img/code-scanning.jpg)
+
+Dependency alerts
+![Atlas GitHub Dashboard: vulnerable dependency alerts with fix guidance](img/dependencies.jpg)
+
+## Description
 
 Atlas is a Next.js 15 (Node 24) app that monitors GitHub Actions CI across multiple repos. It shows:
 
 - Open pull requests with live build status, failed jobs and review state
 - Workflow analytics: success rate, duration, re-run rate and runs per day
 - Test failures parsed from JUnit artifacts and check run annotations
-- Dependabot, code scanning and secret scanning alerts, each with a "How to fix" panel suggesting
+- Dependency, code scanning and secret scanning alerts, each with a "How to fix" panel suggesting
   concrete remediation steps
-
-Note:
-- We use the app router here (hence no `pages`), owing to the nested layouts design, async/await
-to fetch data and so on. `app` is the routing root, and each folder with a `page.tsx` is a route,
-e.g. `app/prs`.
-- The `(dashboard)` folder is a route group, used here to share the
-dashboard layout (`src/app/(dashboard)/layout.tsx`) across those routes.
-
-## Screenshots
-
-Pull requests with CI status
-![Atlas GitHub Actions dashboard: pull requests with live CI build status](img/gha-dashboard-prs.jpg)
-
-Workflow analytics
-![Atlas GitHub Actions dashboard: workflow success rate and duration analytics](img/gha-dashboard-workflows.jpg)
-
 
 ## Folder layout
 ```
@@ -41,15 +40,15 @@ Workflow analytics
 │   │   │   ├── prs/                        # pull requests + CI status
 │   │   │   ├── workflows/                  # analytics, sparklines, metrics
 │   │   │   ├── code-scanning/              # open SAST/DAST alerts
-│   │   │   ├── dependabot-alerts/          # open dependency vulnerabilities
+│   │   │   ├── dependency-alerts/          # open dependency vulnerabilities
 │   │   │   └── secret-scanning/            # open secret scanning alerts
 │   │   ├── api/
 │   │   │   ├── auth/[...nextauth]/route.ts # NextAuth handler
 │   │   │   ├── prs/route.ts                # fetches PRs + workflow runs (30s cache)
-│   │   │   ├── workflows/route.ts          # fetches workflow metrics (2min cache)
+│   │   │   ├── workflows/route.ts          # fetches workflow metricshttps://github.com/joshuafernandes/atlas-github-dashboard/settings/rules/new?target=branch&enforcement=disabled (2min cache)
 │   │   │   ├── code-scanning/route.ts      # fetches code scan alerts (10min cache)
 │   │   │   ├── secret-scanning/route.ts    # fetches secret scanning alerts (10min cache)
-│   │   │   ├── dependabot-alerts/route.ts  # fetches Dependabot alerts (10min cache)
+│   │   │   ├── dependency-alerts/route.ts  # fetches Dependabot alerts (10min cache)
 │   │   │   ├── repos/route.ts              # returns configured repo list
 │   │   │   └── healthz/route.ts            # health check endpoint
 │   │   ├── login/                          # Google OAuth login page
@@ -71,7 +70,7 @@ Workflow analytics
 │   │       ├── WorkflowStats/
 │   │       ├── WorkflowBadge/
 │   │       ├── CodeScanAlerts/
-│   │       ├── DependabotAlerts/
+│   │       ├── DependencyAlerts/
 │   │       ├── SecretScanAlerts/
 │   │       ├── Header/
 │   │       ├── Sidebar/
@@ -83,6 +82,11 @@ Workflow analytics
 ├── renovate.json
 └── .env.local.example                      # all required env vars documented here
 ```
+
+The app uses the Next.js App Router (hence no `pages/`) for its nested layouts and async server-side
+data fetching. `src/app` is the routing root, and each folder with a `page.tsx` is a route, e.g.
+`app/(dashboard)/prs` serves `/prs`. `(dashboard)` is a route group: the parentheses keep it out of
+the URL, and it exists so every dashboard page shares one layout (`src/app/(dashboard)/layout.tsx`).
 
 ## 1. GitHub App setup
 
@@ -100,7 +104,7 @@ The dashboard calls these GitHub API endpoints:
 | `GET /repos/:owner/:repo/commits/:sha/check-runs` | Test counts (dorny/test-reporter etc.) |
 | `GET /repos/:owner/:repo/actions/workflows` | Workflow list for analytics page |
 | `GET /repos/:owner/:repo/code-scanning/alerts` | Code scanning alerts page |
-| `GET /repos/:owner/:repo/dependabot/alerts` | Dependabot vulnerability alerts page |
+| `GET /repos/:owner/:repo/dependabot/alerts` | Dependency alerts page |
 | `GET /repos/:owner/:repo/secret-scanning/alerts` | Secret scanning alerts page |
 
 #### 1.1 Create the GitHub App
@@ -120,7 +124,7 @@ You only need repository permissions for this app, not global or account
 | **Actions** | Read | Workflow runs, jobs, workflow list |
 | **Checks** | Read | Test counts from check runs |
 | **Code scanning alerts** | Read | Code scanning page (optional — omit if not needed) |
-| **Dependabot alerts** | Read | Dependabot vulnerability alerts page (optional) |
+| **Dependabot alerts** | Read | Dependency alerts page (optional) |
 | **Metadata** | Read | Mandatory baseline |
 | **Pull requests** | Read | PR list + review decisions |
 | **Secret scanning alerts** | Read | Secret scanning alerts page (optional — requires GitHub Advanced Security) |
@@ -164,7 +168,7 @@ cp .env.local.example .env.local
 | `GITHUB_APP_PRIVATE_KEY` | yes* | PEM private key in pkcs8 format — use real newlines in `.env.local`, or `\n`-escaped for Docker/CI |
 | `GITHUB_APP_INSTALLATION_ID` | no | Pin to a specific installation (skips auto-discovery; useful if app is installed on one account only) |
 | `GITHUB_TOKEN` | yes* | Classic or fine-grained PAT — used as fallback when app vars are absent |
-| `GITHUB_REPOS` | yes | Comma-separated `owner/repo` pairs e.g. `myOrgA/repo1,myOrgB/repo2` |
+| `GITHUB_REPOS` | yes | Comma-separated entries: `owner` for every non-archived repo the token can see in that org/user, or `owner/repo` for a single repo, e.g. `myOrgA,myOrgB/repo2`. With a GitHub App, a bare `owner` lists only the repos the installation has been granted: if the app is installed on 5 repos, you see those 5. With a PAT, it lists every repo the PAT can see, including all public repos in the org |
 | `GOOGLE_CLIENT_ID` | yes | From [Google Cloud Console](https://console.cloud.google.com/apis/credentials) |
 | `GOOGLE_CLIENT_SECRET` | yes | Same credential |
 | `NEXTAUTH_SECRET` | yes | Run `openssl rand -base64 32` |
@@ -174,7 +178,7 @@ cp .env.local.example .env.local
 
 *Either `GITHUB_APP_ID` + `GITHUB_APP_PRIVATE_KEY` **or** `GITHUB_TOKEN` is required.
 
-> **Optional security scanning pages**: The code scanning, Dependabot, and secret scanning pages
+> **Optional security scanning pages**: The code scanning, dependency alerts, and secret scanning pages
 require the corresponding GitHub App permissions (or PAT scopes) to be set. If a repo is missing a
 required permission, the dashboard shows an info note for that repo rather than failing — the rest
 of the data still loads.

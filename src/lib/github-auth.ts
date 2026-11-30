@@ -115,6 +115,11 @@ async function fetchInstallationToken(owner: string, config: AppConfig): Promise
   return token
 }
 
+/** True when GitHub App credentials are configured (tokens are installation-scoped). */
+export function usingGitHubApp(): boolean {
+  return getAppConfig() !== null
+}
+
 /**
  * Return a valid GitHub Bearer token for the given org or user owner.
  * Uses GitHub App installation tokens when app credentials are configured,
