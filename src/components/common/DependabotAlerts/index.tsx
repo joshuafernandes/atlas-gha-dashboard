@@ -8,6 +8,7 @@ import {
   ExternalLink,
   Info,
   Package,
+  ListChecks,
 } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -16,11 +17,13 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useRepoFilter } from '@/components/common/RepoFilter/context'
 import { formatDistanceToNow } from '@/lib/date'
 import { cn } from '@/lib/utils'
+import { buildFixPlan, dependabotRemediation } from '@/lib/remediation'
+import { RemediationPanel } from '@/components/common/Remediation'
 import type { DependabotAlert, DependabotAlertsApiResponse } from '@/types'
 
 const fetcher = (url: string) => fetch(url).then((r) => r.json())
 
-// aeverity config
+// severity config
 
 type DepSeverity = DependabotAlert['security_advisory']['severity']
 
@@ -110,6 +113,14 @@ function AlertRow({ alert }: { alert: DependabotAlert }) {
               {dep.scope}
             </span>
           )}
+          {(dep.relationship === 'direct' || dep.relationship === 'transitive') && (
+            <span className="text-[10px] text-muted-foreground border border-border rounded px-1.5 py-0.5">
+              {dep.relationship}
+            </span>
+          )}
+          {adv.cvss_score != null && (
+            <span className="text-[10px] text-muted-foreground font-mono">CVSS {adv.cvss_score.toFixed(1)}</span>
+          )}
         </div>
 
         {/* Advisory summary */}
@@ -135,6 +146,8 @@ function AlertRow({ alert }: { alert: DependabotAlert }) {
           <span className="opacity-30">·</span>
           <span className="shrink-0">found {formatDistanceToNow(alert.created_at)}</span>
         </div>
+
+        <RemediationPanel remediation={dependabotRemediation(alert)} />
       </div>
 
       {/* Repo label */}
@@ -142,6 +155,50 @@ function AlertRow({ alert }: { alert: DependabotAlert }) {
         {alert.repo.split('/')[1]}
       </span>
     </div>
+  )
+}
+
+// Fix plan: one line per upgrade, so it's clear how few changes clear the list
+
+function FixPlan({ alerts }: { alerts: DependabotAlert[] }) {
+  const plan = buildFixPlan(alerts)
+  const fixable = plan.filter((p) => p.targetVersion)
+  const fixableAlerts = fixable.reduce((n, p) => n + p.alerts.length - p.unpatchedCount, 0)
+
+  return (
+    <details className="group border-b bg-muted/10" open={plan.length <= 8}>
+      <summary className="flex cursor-pointer items-center gap-2 px-4 py-2 text-xs text-muted-foreground hover:text-foreground">
+        <ListChecks className="h-3.5 w-3.5" />
+        <span className="font-medium">Fix plan</span>
+        <span>
+          {fixable.length} upgrade{fixable.length !== 1 ? 's' : ''} resolve{fixable.length === 1 ? 's' : ''}{' '}
+          {fixableAlerts} of {alerts.length} alert{alerts.length !== 1 ? 's' : ''}
+        </span>
+      </summary>
+      <ul className="px-4 pb-3 space-y-1">
+        {plan.map((item) => (
+          <li key={item.key} className="flex items-center gap-2 text-xs flex-wrap">
+            <span className={cn('h-1.5 w-1.5 rounded-full shrink-0', SEVERITY_STYLES[item.worstSeverity].dot)} />
+            <span className="font-mono font-medium">{item.name}</span>
+            {item.targetVersion ? (
+              <>
+                <span className="opacity-30">→</span>
+                <span className="font-mono text-green-500">≥ {item.targetVersion}</span>
+              </>
+            ) : (
+              <span className="text-muted-foreground italic">no patch available</span>
+            )}
+            <span className="text-muted-foreground">
+              · {item.alerts.length} alert{item.alerts.length !== 1 ? 's' : ''}
+              {item.targetVersion && item.unpatchedCount > 0 && ` (${item.unpatchedCount} unpatched)`}
+            </span>
+            <span className="font-mono text-[10px] text-muted-foreground opacity-60 truncate max-w-[200px]">
+              {item.manifest_path}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </details>
   )
 }
 
@@ -258,6 +315,7 @@ export function DependabotAlerts() {
                   {repoAlerts.length}
                 </Badge>
               </div>
+              <FixPlan alerts={repoAlerts} />
               <div className="divide-y">
                 {repoAlerts.map((alert) => (
                   <AlertRow key={`${alert.repo}#${alert.number}`} alert={alert} />

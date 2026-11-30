@@ -28,6 +28,8 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useRepoFilter } from '@/components/common/RepoFilter/context'
 import { formatDistanceToNow } from '@/lib/date'
 import { cn } from '@/lib/utils'
+import { codeScanRemediation } from '@/lib/remediation'
+import { RemediationPanel } from '@/components/common/Remediation'
 import type { AlertSeverity, CodeScanAlert, CodeScanApiResponse } from '@/types'
 
 const fetcher = (url: string) => fetch(url).then((r) => r.json())
@@ -121,6 +123,10 @@ function AlertRow({ alert }: { alert: CodeScanAlert }) {
           </div>
         )}
 
+        {alert.message && (
+          <p className="text-xs text-muted-foreground line-clamp-2">{alert.message}</p>
+        )}
+
         {/* Rule ID + description + age */}
         <div className="flex items-center gap-2 text-xs text-muted-foreground flex-wrap">
           <span className="opacity-60">{alert.rule.id}</span>
@@ -133,6 +139,11 @@ function AlertRow({ alert }: { alert: CodeScanAlert }) {
           <span className="opacity-30">·</span>
           <span className="shrink-0">found {formatDistanceToNow(alert.created_at)}</span>
         </div>
+
+        <RemediationPanel
+          remediation={codeScanRemediation(alert)}
+          extra={alert.rule.help ? { title: `${alert.tool.name} guidance for this rule`, body: alert.rule.help } : null}
+        />
       </div>
 
       {/* Repo label (useful when viewing all repos) */}

@@ -34,6 +34,7 @@ import type {
   AlertSeverity,
   AlertState,
   DependabotAlert,
+  SecretScanAlert,
   RepoConfig,
 } from '@/types'
 import { getTokenForOwner } from './github-auth'
@@ -53,7 +54,7 @@ async function ghFetch(path: string, token: string): Promise<Response> {
     headers: {
       Authorization: `Bearer ${token}`,
       Accept: 'application/vnd.github.v3+json',
-      'User-Agent': 'gha-dashboard',
+      'User-Agent': 'atlas-github-dashboard',
     },
     cache: 'no-store',
   })
@@ -89,7 +90,7 @@ async function ghGraphQL<T>(query: string, token: string): Promise<T | null> {
     headers: {
       Authorization: `Bearer ${token}`,
       'Content-Type': 'application/json',
-      'User-Agent': 'gha-dashboard',
+      'User-Agent': 'atlas-github-dashboard',
     },
     body: JSON.stringify({ query }),
     cache: 'no-store',
@@ -883,13 +884,17 @@ interface GhCodeScanAlert {
     id: string
     name: string
     description: string
+    full_description?: string | null
     security_severity_level: string | null  // critical | high | medium | low
     severity: string  // warning | error | note (tool-level, less useful)
     tags: string[] | null
+    help?: string | null
+    help_uri?: string | null
   }
   tool: { name: string; version: string | null }
   most_recent_instance: {
     ref: string
+    message?: { text?: string } | null
     location: {
       path: string
       start_line: number
@@ -940,11 +945,15 @@ export async function fetchCodeScanningAlerts(
         id: a.rule.id,
         name: a.rule.name,
         description: a.rule.description,
+        full_description: a.rule.full_description ?? null,
         severity: mapSeverity(a),
         tags: a.rule.tags ?? [],
+        help: a.rule.help ?? null,
+        help_uri: a.rule.help_uri ?? null,
       },
       tool: { name: a.tool.name, version: a.tool.version },
       location: a.most_recent_instance?.location ?? null,
+      message: a.most_recent_instance?.message?.text ?? null,
       ref: a.most_recent_instance?.ref ?? '',
       created_at: a.created_at,
       updated_at: a.updated_at,
@@ -1004,6 +1013,9 @@ interface GhSecretScanAlert {
   secret_type: string
   secret_type_display_name: string
   resolution: string | null
+  validity?: string | null
+  publicly_leaked?: boolean | null
+  push_protection_bypassed?: boolean | null
   created_at: string
   updated_at: string
   html_url: string
@@ -1030,6 +1042,9 @@ export async function fetchSecretScanningAlerts(
       secret_type: a.secret_type,
       secret_type_display_name: a.secret_type_display_name,
       resolution: a.resolution,
+      validity: (a.validity ?? 'unknown') as SecretScanAlert['validity'],
+      publicly_leaked: a.publicly_leaked ?? false,
+      push_protection_bypassed: a.push_protection_bypassed ?? false,
       created_at: a.created_at,
       updated_at: a.updated_at,
       html_url: a.html_url,
@@ -1076,12 +1091,16 @@ interface GhDependabotAlert {
     package: { ecosystem: string; name: string }
     manifest_path: string
     scope: string | null
+    relationship?: string | null
   }
   security_advisory: {
     ghsa_id: string
     cve_id: string | null
     summary: string
     severity: string
+    cvss?: { score: number | null } | null
+    epss?: { percentage: number | null } | null
+    references?: { url: string }[] | null
   }
   security_vulnerability: {
     vulnerable_version_range: string
@@ -1117,12 +1136,17 @@ export async function fetchDependabotAlerts(
         },
         manifest_path: a.dependency?.manifest_path ?? '',
         scope: (a.dependency?.scope as DependabotAlert['dependency']['scope']) ?? null,
+        relationship: (a.dependency?.relationship as DependabotAlert['dependency']['relationship']) ?? null,
       },
       security_advisory: {
         ghsa_id: a.security_advisory?.ghsa_id ?? '',
         cve_id: a.security_advisory?.cve_id ?? null,
         summary: a.security_advisory?.summary ?? '',
         severity: (a.security_advisory?.severity ?? 'medium') as DependabotAlert['security_advisory']['severity'],
+        // cvss.score is 0 when the advisory has no CVSS vector — treat that as unknown
+        cvss_score: a.security_advisory?.cvss?.score || null,
+        epss_percentage: a.security_advisory?.epss?.percentage ?? null,
+        references: (a.security_advisory?.references ?? []).map((r) => r.url).filter(Boolean),
       },
       security_vulnerability: {
         vulnerable_version_range: a.security_vulnerability?.vulnerable_version_range ?? '',

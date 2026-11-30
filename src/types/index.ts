@@ -149,8 +149,11 @@ export interface CodeScanAlert {
     id: string          // tool-specific rule identifier, e.g. "java/sql-injection"
     name: string        // human-readable rule name
     description: string
+    full_description: string | null  // longer explanation of the rule
     severity: AlertSeverity
-    tags: string[]      // e.g. ["security", "correctness"]
+    tags: string[]      // e.g. ["security", "correctness", "external/cwe/cwe-079"]
+    help: string | null      // markdown remediation guidance written by the tool author
+    help_uri: string | null  // link to the rule's documentation
   }
   tool: {
     name: string        // e.g. "CodeQL"
@@ -162,6 +165,7 @@ export interface CodeScanAlert {
     start_line: number
     end_line: number
   } | null
+  message: string | null  // instance-specific message, e.g. "This path depends on a user-provided value."
   ref: string          // git ref (branch/tag) where the alert was found
   created_at: string
   updated_at: string
@@ -185,6 +189,10 @@ export interface SecretScanAlert {
   secret_type: string              // e.g. "github_personal_access_token"
   secret_type_display_name: string // e.g. "GitHub Personal Access Token"
   resolution: string | null        // null | "false_positive" | "wont_fix" | "revoked" | "used_in_tests"
+  /** Whether the provider reports the secret as still usable. Only set for partner-validated types. */
+  validity: 'active' | 'inactive' | 'unknown'
+  publicly_leaked: boolean          // also found in a public location on GitHub
+  push_protection_bypassed: boolean // someone pushed it despite push protection blocking it
   created_at: string
   updated_at: string
   html_url: string
@@ -211,12 +219,18 @@ export interface DependabotAlert {
     }
     manifest_path: string  // e.g. "package-lock.json"
     scope: 'runtime' | 'development' | null
+    /** direct = listed in the manifest; transitive = pulled in by another dependency */
+    relationship: 'direct' | 'transitive' | 'unknown' | null
   }
   security_advisory: {
     ghsa_id: string        // e.g. "GHSA-29mw-wpgm-hmr9"
     cve_id: string | null  // e.g. "CVE-2021-23337"
     summary: string
     severity: 'critical' | 'high' | 'medium' | 'low'
+    cvss_score: number | null        // 0–10
+    /** EPSS probability (0–1) that this CVE is exploited in the next 30 days */
+    epss_percentage: number | null
+    references: string[]             // advisory reference URLs (vendor notes, patches, write-ups)
   }
   security_vulnerability: {
     vulnerable_version_range: string                             // e.g. "< 4.17.21"
