@@ -220,24 +220,24 @@ The image has a `HEALTHCHECK` against the unauthenticated `/api/healthz` endpoin
 
 #### 4.3 Docker Hub (CI)
 
-Pushing to `master` or tagging `vX.Y.Z` triggers `.github/workflows/docker.yml`, which builds a
-multi-platform image (`linux/amd64` + `linux/arm64`) with SBOM + provenance attestations and pushes
-it to Docker Hub as `<DOCKERHUB_USERNAME>/atlas-github-dashboard`. PRs build the image but don't push.
+Pushing a plain semver tag (`X.Y.Z`, no `v` prefix) triggers `.github/workflows/dockerhub.yml`, which
+builds a multi-platform image (`linux/amd64` + `linux/arm64`) with SBOM + provenance attestations and
+pushes it to Docker Hub as `<DOCKERHUB_USERNAME>/atlas-github-dashboard`. PRs are checked by
+`.github/workflows/build.yml` instead.
 
 | Tag | When |
 |-----|------|
-| `latest`, `master`, `sha-<short>` | push to `master` |
-| `1.2.3`, `1.2`, `1`, `sha-<short>` | tag `v1.2.3` |
+| `1.2.3`, `1.2`, `1`, `latest`, `sha-<short>` | tag `1.2.3` |
+| `<branch>`, `sha-<short>` | manual run (workflow_dispatch) |
 
 Setup (Settings → Environments → `dockerhub`):
 
 | Name | Type | Value |
 |------|------|-------|
-| `DOCKERHUB_USERNAME` | **Variable** | Docker Hub user or org that owns the repo |
+| `DOCKERHUB_USERNAME` | Secret | Docker Hub user or org that owns the repo |
 | `DOCKERHUB_TOKEN` | Secret | Docker Hub access token with *Read & Write* scope |
 
-`DOCKERHUB_USERNAME` must be a variable, not a secret: it's part of the image name, and GitHub
-strips step outputs that contain secret values, which would leave the build with no tags.
+The username is part of the image name, so the logs show it masked as `***/atlas-github-dashboard`.
 
 ## 5. Security remediation guidance
 

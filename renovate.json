@@ -22,9 +22,15 @@
     },
     {
       "description": "Group Next.js + React core upgrades — review manually",
-      "matchPackageNames": ["next", "react", "react-dom", "@types/react", "@types/react-dom"],
+      "matchPackageNames": ["next", "react", "react-dom", "@types/react", "@types/react-dom", "eslint-config-next"],
       "groupName": "Next.js / React",
       "automerge": false
+    },
+    {
+      "description": "Hold ESLint majors until eslint-config-next (tied to the Next.js major) supports them",
+      "matchPackageNames": ["eslint"],
+      "matchUpdateTypes": ["major"],
+      "enabled": false
     },
     {
       "description": "Require manual review for next-auth (auth changes need testing)",
