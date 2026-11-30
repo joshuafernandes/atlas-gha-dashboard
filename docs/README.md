@@ -25,10 +25,10 @@ dashboard layout (`src/app/(dashboard)/layout.tsx`) across those routes.
 ## Screenshots
 
 Pull requests with CI status
-![Atlas GitHub Actions dashboard: pull requests with live CI build status](https://github.com/joshuafernandes/atlas-gha-dashboard/blob/master/docs/img/gha-dashboard-prs.jpg?raw=true)
+![Atlas GitHub Actions dashboard: pull requests with live CI build status](img/gha-dashboard-prs.jpg)
 
 Workflow analytics
-![Atlas GitHub Actions dashboard: workflow success rate and duration analytics](https://github.com/joshuafernandes/atlas-gha-dashboard/blob/master/docs/img/gha-dashboard-workflows.jpg?raw=true)
+![Atlas GitHub Actions dashboard: workflow success rate and duration analytics](img/gha-dashboard-workflows.jpg)
 
 
 ## Folder layout
