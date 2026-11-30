@@ -16,7 +16,7 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { fetchTestFailures } from '@/lib/github'
 import { getTokenForOwner } from '@/lib/github-auth'
-import { isConfiguredRepo } from '@/lib/config'
+import { findConfiguredRepo } from '@/lib/config'
 import type { TestFailuresApiResponse } from '@/types'
 
 export async function GET(req: NextRequest) {
@@ -37,13 +37,14 @@ export async function GET(req: NextRequest) {
   if (!/^[0-9a-f]{7,40}$/i.test(sha)) {
     return NextResponse.json({ error: 'Invalid sha' }, { status: 400 })
   }
-  if (!(await isConfiguredRepo(owner, repo))) {
+  const configured = await findConfiguredRepo(owner, repo)
+  if (!configured) {
     return NextResponse.json({ error: 'Repo is not configured' }, { status: 403 })
   }
 
   try {
-    const token = await getTokenForOwner(owner)
-    const failures = await fetchTestFailures(owner, repo, sha, token)
+    const token = await getTokenForOwner(configured.owner)
+    const failures = await fetchTestFailures(configured.owner, configured.name, sha, token)
     const response: TestFailuresApiResponse = { failures }
     return NextResponse.json(response)
   } catch (err) {

@@ -20,7 +20,7 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { fetchPRTestResults } from '@/lib/github'
 import { getTokenForOwner } from '@/lib/github-auth'
-import { isConfiguredRepo } from '@/lib/config'
+import { findConfiguredRepo } from '@/lib/config'
 import { getCached, setCached } from '@/lib/cache'
 import type { PRFailuresApiResponse, PRTestResults } from '@/types'
 
@@ -48,19 +48,20 @@ export async function GET(req: NextRequest) {
   if (!/^[0-9a-f]{7,40}$/i.test(sha) || !/^\d+$/.test(runId)) {
     return NextResponse.json({ error: 'Invalid sha or runId' }, { status: 400 })
   }
-  if (!(await isConfiguredRepo(owner, repo))) {
+  const configured = await findConfiguredRepo(owner, repo)
+  if (!configured) {
     return NextResponse.json({ error: 'Repo is not configured' }, { status: 403 })
   }
 
-  const cacheKey = `pr-failures:${owner}/${repo}/${runId}`
+  const cacheKey = `pr-failures:${configured.owner}/${configured.name}/${runId}`
   const cached = getCached<PRTestResults>(cacheKey)
   if (cached) {
     return NextResponse.json({ results: cached.data } satisfies PRFailuresApiResponse)
   }
 
   try {
-    const token = await getTokenForOwner(owner)
-    const results = await fetchPRTestResults(owner, repo, parseInt(runId), sha, token)
+    const token = await getTokenForOwner(configured.owner)
+    const results = await fetchPRTestResults(configured.owner, configured.name, parseInt(runId), sha, token)
     setCached(cacheKey, results, CACHE_TTL_MS)
     return NextResponse.json({ results } satisfies PRFailuresApiResponse)
   } catch (err) {

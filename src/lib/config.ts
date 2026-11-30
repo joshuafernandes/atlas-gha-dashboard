@@ -108,13 +108,14 @@ export async function getRepos(): Promise<RepoConfig[]> {
 }
 
 /**
- * True if owner/repo is one of the configured repos (case-insensitive).
- * API routes that take owner/repo from the query string must check this so a
- * signed-in user can't point the app's GitHub token at arbitrary repos.
+ * Look up owner/repo among the configured repos (case-insensitive).
+ * API routes that take owner/repo from the query string must use the returned
+ * entry, not the raw params, so a signed-in user can't point the app's GitHub
+ * token at arbitrary repos and the request URL never contains user input.
  */
-export async function isConfiguredRepo(owner: string, repo: string): Promise<boolean> {
+export async function findConfiguredRepo(owner: string, repo: string): Promise<RepoConfig | undefined> {
   const key = `${owner}/${repo}`.toLowerCase()
-  return (await getRepos()).some((r) => `${r.owner}/${r.name}`.toLowerCase() === key)
+  return (await getRepos()).find((r) => `${r.owner}/${r.name}`.toLowerCase() === key)
 }
 
 /**
