@@ -49,10 +49,10 @@ const GH_API = 'https://api.github.com'
  * caching ourselves in cache.ts so we don't want stale data from the framework.
  */
 async function ghFetch(path: string, token: string): Promise<Response> {
-  // Only ever send the token to the GitHub API: absolute URLs must point there
-  const url = path.startsWith('/') ? `${GH_API}${path}` : path
-  if (!url.startsWith(`${GH_API}/`)) throw new Error(`Refusing to fetch non-GitHub API URL: ${url}`)
-  return fetch(url, {
+  // Only API paths are accepted, joined after a fixed "https://api.github.com/"
+  // so nothing in the path can change the host the token is sent to
+  if (!path.startsWith('/')) throw new Error(`Expected a GitHub API path, got: ${path}`)
+  return fetch(`${GH_API}/${path.slice(1)}`, {
     headers: {
       Authorization: `Bearer ${token}`,
       Accept: 'application/vnd.github.v3+json',
