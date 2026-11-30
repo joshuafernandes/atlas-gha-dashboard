@@ -16,6 +16,7 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { fetchTestFailures } from '@/lib/github'
 import { getTokenForOwner } from '@/lib/github-auth'
+import { isConfiguredRepo } from '@/lib/config'
 import type { TestFailuresApiResponse } from '@/types'
 
 export async function GET(req: NextRequest) {
@@ -31,6 +32,13 @@ export async function GET(req: NextRequest) {
 
   if (!owner || !repo || !sha) {
     return NextResponse.json({ error: 'Missing required params: owner, repo, sha' }, { status: 400 })
+  }
+
+  if (!/^[0-9a-f]{7,40}$/i.test(sha)) {
+    return NextResponse.json({ error: 'Invalid sha' }, { status: 400 })
+  }
+  if (!(await isConfiguredRepo(owner, repo))) {
+    return NextResponse.json({ error: 'Repo is not configured' }, { status: 403 })
   }
 
   try {

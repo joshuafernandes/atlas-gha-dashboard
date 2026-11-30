@@ -42,7 +42,7 @@ export async function GET() {
   }
 
   try {
-    const repos = getRepos()
+    const repos = await getRepos()
     // getWorkflowRunsLimit() reads WORKFLOW_RUNS_LIMIT env var (default 20, max 100)
     const limit = getWorkflowRunsLimit()
     // fetchAllWorkflows fans out across repos, fetching active workflows and

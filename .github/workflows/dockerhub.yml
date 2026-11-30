@@ -1,0 +1,91 @@
+---
+name: dockerhub
+
+# Required configuration (Settings → Environments → dockerhub):
+#   secrets.DOCKERHUB_USERNAME  — Docker Hub user/org that owns the repo
+#   secrets.DOCKERHUB_TOKEN     — Docker Hub access token with Read & Write scope
+# The username is part of the image name, so logs show it masked as ***/atlas-github-dashboard.
+# The tags still reach the build step because step outputs are only masked in logs; keep the
+# metadata and build steps in the same job (job outputs containing secrets are dropped).
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+
+permissions: {} # lock everything by default (least-privilege)
+
+concurrency:
+  group: dockerhub-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  IMAGE_NAME: atlas-github-dashboard
+
+jobs:
+  build:
+    runs-on: ubuntu-26.04
+    environment: dockerhub
+    permissions:
+      contents: read # least-privilege for this job only
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check Docker Hub configuration
+        env:
+          HAS_USERNAME: ${{ secrets.DOCKERHUB_USERNAME != '' }}
+          HAS_TOKEN: ${{ secrets.DOCKERHUB_TOKEN != '' }}
+        run: |
+          missing=0
+          if [ "$HAS_USERNAME" != "true" ]; then
+            echo "::error::Secret DOCKERHUB_USERNAME is not set on the 'dockerhub' environment"
+            missing=1
+          fi
+          if [ "$HAS_TOKEN" != "true" ]; then
+            echo "::error::Secret DOCKERHUB_TOKEN is not set on the 'dockerhub' environment"
+            missing=1
+          fi
+          exit $missing
+
+      # Required for multi-platform builds (linux/arm64 on an amd64 runner)
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      # Generates tags automatically:
+      #   v1.2.3 tag      → 1.2.3, 1.2, 1, latest, sha-<short-sha>
+      #   manual dispatch → <branch>, sha-<short-sha>
+      - name: Extract Docker metadata
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ secrets.DOCKERHUB_USERNAME }}/${{ env.IMAGE_NAME }}
+          tags: |
+            type=ref,event=branch
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{major}}
+            type=sha,prefix=sha-,format=short
+
+      - name: Build and push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          provenance: mode=max
+          sbom: true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

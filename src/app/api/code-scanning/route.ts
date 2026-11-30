@@ -39,7 +39,7 @@ export async function GET() {
   }
 
   try {
-    const repos = getRepos()
+    const repos = await getRepos()
     const { alerts, unavailableRepos } = await fetchAllCodeScanningAlerts(repos)
     const entry = setCached(CACHE_KEY, { alerts, unavailableRepos }, CACHE_TTL_MS)
     const response: CodeScanApiResponse = { alerts, unavailableRepos, updatedAt: entry.updatedAt }

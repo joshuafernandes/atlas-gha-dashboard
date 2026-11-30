@@ -1,0 +1,106 @@
+---
+name: trivy
+
+# Scans the repo with Trivy (dependencies, secrets, misconfigurations) and
+# uploads the results to the Security tab (code scanning, category "trivy").
+# Adapted from Consensys-Incorporated/github-actions/.github/workflows/trivy.yml (2.2.0).
+#
+# Pull requests only upload, so GitHub annotates the alerts the PR introduces.
+# Every other event also fails the run when a finding at SEVERITY remains, and
+# a scheduled run then posts to Slack (if SLACK_WEBHOOK is set in the
+# `security` environment; otherwise the notification is skipped).
+#
+# Findings are suppressed with a .trivyignore at the repository root.
+# The trivy-action caches the vulnerability DB in the Actions cache itself.
+
+on:
+  push:
+    branches:
+      - master
+  pull_request:
+    branches:
+      - master
+  schedule:
+    - cron: "23 4 * * *"
+  workflow_dispatch:
+
+permissions: {} # lock everything by default (least-privilege)
+
+env:
+  SCAN_REF: '.'
+  SCANNERS: 'vuln,secret,misconfig'
+  SEVERITY: 'HIGH,CRITICAL'
+
+jobs:
+  trivy:
+    name: Trivy
+    runs-on: ubuntu-24.04
+    environment: security # holds SLACK_WEBHOOK
+    permissions:
+      actions: read # upload-sarif needs it on private repositories
+      contents: read
+      security-events: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Also uses aquasecurity/setup-trivy@v0.2.6 and actions/cache@v5 (Node 24).
+      # The cache lives outside the workspace so the fs scan does not walk it.
+      - name: Run Trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: 'fs'
+          scan-ref: ${{ env.SCAN_REF }}
+          scanners: ${{ env.SCANNERS }}
+          severity: ${{ env.SEVERITY }}
+          ignore-unfixed: true
+          format: 'sarif'
+          output: ${{ runner.temp }}/trivy-results.sarif
+          limit-severities-for-sarif: true
+          cache-dir: ${{ runner.temp }}/.cache/trivy
+
+      # Pull requests from forks get a read-only token and cannot upload.
+      - name: Upload Trivy scan results to GitHub Security tab
+        if: >-
+          github.event_name != 'pull_request' ||
+          github.event.pull_request.head.repo.full_name == github.repository
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: ${{ runner.temp }}/trivy-results.sarif
+          category: trivy
+
+      - name: Check findings
+        shell: bash
+        env:
+          SARIF: ${{ runner.temp }}/trivy-results.sarif
+          ENFORCE: ${{ github.event_name != 'pull_request' }}
+          ALERTS_URL: ${{ github.server_url }}/${{ github.repository }}/security/code-scanning?query=tool%3ATrivy+is%3Aopen
+        run: |
+          count=$(jq '[.runs[].results[]?] | length' "$SARIF")
+          {
+            echo "## Trivy: ${count} finding(s) at ${SEVERITY}"
+            echo
+            echo "[Open Trivy alerts](${ALERTS_URL})"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$count" -gt 0 ] && [ "$ENFORCE" = "true" ]; then
+            echo "::error::Trivy found ${count} finding(s) at ${SEVERITY}: ${ALERTS_URL}"
+            exit 1
+          fi
+
+      - name: Notify Slack
+        if: failure() && github.event_name == 'schedule'
+        shell: bash
+        env:
+          SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
+          TEXT: >-
+            :rotating_light: Trivy scheduled scan failed for ${{ github.repository }}:
+            ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -z "$SLACK_WEBHOOK" ]; then
+            echo "No SLACK_WEBHOOK in the security environment; skipping notification."
+            exit 0
+          fi
+          jq -n --arg text "$TEXT" '{text: $text}' \
+            | curl -fsS -X POST -H 'Content-Type: application/json' --data @- "$SLACK_WEBHOOK"

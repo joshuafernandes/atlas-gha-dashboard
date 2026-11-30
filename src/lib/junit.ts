@@ -148,15 +148,23 @@ export function compactSuites(suites: TestSuite[]): TestSuite[] {
 
 // Helpers used by the HTML fallback parser
 
+// &amp; is decoded last so "&amp;lt;" becomes "&lt;", not "<"
 export function htmlDecode(s: string): string {
   return s
     .replace(/&lt;/g, '<').replace(/&gt;/g, '>')
-    .replace(/&amp;/g, '&').replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
+    .replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+    .replace(/&amp;/g, '&')
 }
 
+// Repeat until stable so nested input like "<scr<b>ipt>" can't reassemble a tag,
+// then drop any stray angle brackets
 export function stripTags(s: string): string {
-  return s.replace(/<[^>]+>/g, '').trim()
+  let prev
+  do {
+    prev = s
+    s = s.replace(/<[^>]*>/g, '')
+  } while (s !== prev)
+  return s.replace(/[<>]/g, '').trim()
 }
 
 // Parse a check-run HTML summary into a compact TestSuite.

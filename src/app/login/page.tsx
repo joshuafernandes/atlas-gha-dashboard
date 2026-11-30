@@ -19,7 +19,7 @@ export default async function LoginPage() {
               </svg>
             </div>
           </div>
-          <h1 className="text-2xl font-bold tracking-tight">GHA Dashboard</h1>
+          <h1 className="text-2xl font-bold tracking-tight">Atlas GitHub Dashboard</h1>
           <p className="text-sm text-muted-foreground">
             Sign in to view GitHub Actions PR workflows
           </p>

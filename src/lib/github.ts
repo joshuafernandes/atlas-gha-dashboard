@@ -37,7 +37,7 @@ import type {
   SecretScanAlert,
   RepoConfig,
 } from '@/types'
-import { getTokenForOwner } from './github-auth'
+import { getTokenForOwner, usingGitHubApp } from './github-auth'
 
 const GH_API = 'https://api.github.com'
 
@@ -49,7 +49,9 @@ const GH_API = 'https://api.github.com'
  * caching ourselves in cache.ts so we don't want stale data from the framework.
  */
 async function ghFetch(path: string, token: string): Promise<Response> {
-  const url = path.startsWith('http') ? path : `${GH_API}${path}`
+  // Only ever send the token to the GitHub API: absolute URLs must point there
+  const url = path.startsWith('/') ? `${GH_API}${path}` : path
+  if (!url.startsWith(`${GH_API}/`)) throw new Error(`Refusing to fetch non-GitHub API URL: ${url}`)
   return fetch(url, {
     headers: {
       Authorization: `Bearer ${token}`,
@@ -77,6 +79,45 @@ async function ghJson<T>(path: string, token: string): Promise<T> {
 }
 
 /**
+ * List all non-archived repos for an org or user that the token can access.
+ *
+ * GitHub App: lists the installation's repos (/installation/repositories), so
+ * only repos the app has been granted show up. /orgs/{owner}/repos can't be
+ * used here because it also returns every public repo in the org.
+ * PAT: tries /orgs/{owner}/repos and falls back to /users/{owner}/repos on 404.
+ */
+export async function listOwnerRepos(owner: string): Promise<RepoConfig[]> {
+  type GhRepo = { name: string; archived: boolean; owner: { login: string } }
+  const token = await getTokenForOwner(owner)
+  const fetchAll = async (base: string, unwrap: (body: unknown) => GhRepo[]) => {
+    const all: GhRepo[] = []
+    for (let page = 1; ; page++) {
+      const sep = base.includes('?') ? '&' : '?'
+      const batch = unwrap(await ghJson<unknown>(`${base}${sep}per_page=100&page=${page}`, token))
+      all.push(...batch)
+      if (batch.length < 100) return all
+    }
+  }
+
+  let repos: GhRepo[]
+  if (usingGitHubApp()) {
+    repos = await fetchAll('/installation/repositories', (b) => (b as { repositories: GhRepo[] }).repositories)
+  } else {
+    try {
+      repos = await fetchAll(`/orgs/${owner}/repos?type=all`, (b) => b as GhRepo[])
+    } catch (err) {
+      if ((err as { status?: number }).status !== 404) throw err
+      repos = await fetchAll(`/users/${owner}/repos?type=all`, (b) => b as GhRepo[])
+    }
+  }
+
+  return repos
+    // A pinned GITHUB_APP_INSTALLATION_ID may belong to a different owner
+    .filter((r) => !r.archived && r.owner.login.toLowerCase() === owner.toLowerCase())
+    .map((r) => ({ owner, name: r.name }))
+}
+
+/**
  * Run a GraphQL query against the GitHub GraphQL API (v4).
  * Returns null (without throwing) on network or GraphQL errors so failures
  * degrade gracefully — missing review decisions just show as null.
@@ -84,7 +125,11 @@ async function ghJson<T>(path: string, token: string): Promise<T> {
  * We use GraphQL for review decisions because it lets us batch many PRs into
  * a single request, while the REST API would require one request per PR.
  */
-async function ghGraphQL<T>(query: string, token: string): Promise<T | null> {
+async function ghGraphQL<T>(
+  query: string,
+  variables: Record<string, unknown>,
+  token: string,
+): Promise<T | null> {
   const res = await fetch(`${GH_API}/graphql`, {
     method: 'POST',
     headers: {
@@ -92,7 +137,7 @@ async function ghGraphQL<T>(query: string, token: string): Promise<T | null> {
       'Content-Type': 'application/json',
       'User-Agent': 'atlas-github-dashboard',
     },
-    body: JSON.stringify({ query }),
+    body: JSON.stringify({ query, variables }),
     cache: 'no-store',
   })
   if (!res.ok) return null
@@ -147,12 +192,15 @@ async function fetchReviewDecisions(
   token: string,
 ): Promise<ReviewDecisionMap> {
   if (!prNumbers.length) return {}
-  // Build one alias per PR: "pr123: pullRequest(number: 123) { reviewDecision }"
+  // Build one alias per PR: "pr123: pullRequest(number: 123) { reviewDecision }".
+  // PR numbers are integers from the REST API; owner/repo go in as variables.
   const fragments = prNumbers
+    .filter((n) => Number.isInteger(n))
     .map((n) => `pr${n}: pullRequest(number: ${n}) { reviewDecision }`)
     .join('\n')
   const data = await ghGraphQL<{ repository: Record<string, { reviewDecision: string | null } | null> }>(
-    `{ repository(owner: "${owner}", name: "${repo}") { ${fragments} } }`,
+    `query($owner: String!, $repo: String!) { repository(owner: $owner, name: $repo) { ${fragments} } }`,
+    { owner, repo },
     token,
   )
   if (!data?.repository) return {}
@@ -475,9 +523,9 @@ async function fetchCheckRunSuites(
       } | null
     } | null
   }>(
-    `{
-      repository(owner: "${owner}", name: "${repo}") {
-        object(expression: "${sha}") {
+    `query($owner: String!, $repo: String!, $sha: String!) {
+      repository(owner: $owner, name: $repo) {
+        object(expression: $sha) {
           ... on Commit {
             checkSuites(first: 20) {
               nodes {
@@ -490,6 +538,7 @@ async function fetchCheckRunSuites(
         }
       }
     }`,
+    { owner, repo, sha },
     token,
   )
 

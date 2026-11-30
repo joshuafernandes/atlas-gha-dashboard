@@ -13,6 +13,6 @@ export async function GET() {
   const session = await getServerSession(authOptions)
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const repos = getRepos().map((r) => `${r.owner}/${r.name}`)
+  const repos = (await getRepos()).map((r) => `${r.owner}/${r.name}`)
   return NextResponse.json({ repos })
 }

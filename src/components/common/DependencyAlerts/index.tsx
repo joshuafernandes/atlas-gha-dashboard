@@ -223,11 +223,11 @@ function AlertSkeletons() {
 
 // Main component
 
-export function DependabotAlerts() {
+export function DependencyAlerts() {
   const { selectedRepo } = useRepoFilter()
 
   const { data, error, isLoading, mutate, isValidating } = useSWR<DependabotAlertsApiResponse>(
-    '/api/dependabot-alerts',
+    '/api/dependency-alerts',
     fetcher,
     { revalidateOnFocus: false, refreshInterval: 10 * 60_000 },
   )
@@ -253,7 +253,7 @@ export function DependabotAlerts() {
       {/* Page header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl font-semibold">Dependabot Alerts</h1>
+          <h1 className="text-xl font-semibold">Dependency Alerts</h1>
           {data && (
             <p className="text-xs text-muted-foreground mt-0.5">
               {alerts.length} open alert{alerts.length !== 1 ? 's' : ''}
@@ -301,7 +301,7 @@ export function DependabotAlerts() {
           <p className="text-xs text-muted-foreground mt-1">
             {filteredUnavailable.length > 0
               ? 'Check the notice above for repos without access.'
-              : 'No open Dependabot vulnerability alerts found.'}
+              : 'No open dependency vulnerability alerts found.'}
           </p>
         </Card>
       ) : (

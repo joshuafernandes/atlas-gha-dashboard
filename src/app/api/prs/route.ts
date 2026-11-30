@@ -45,7 +45,7 @@ export async function GET() {
   }
 
   try {
-    const repos = getRepos()
+    const repos = await getRepos()
     // fetchAllPRs fans out across all configured repos concurrently, merges
     // results, and sorts by most-recent workflow run (newest activity first)
     const prs = await fetchAllPRs(repos)

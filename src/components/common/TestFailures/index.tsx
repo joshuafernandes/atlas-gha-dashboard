@@ -74,9 +74,11 @@ function TestCaseRow({ tc, highlight }: { tc: TestCase; highlight?: string }) {
   const isFail = tc.status === 'failed' || tc.status === 'error'
   const isSkip = tc.status === 'skipped'
 
-  const name = highlight
-    ? tc.name.replace(new RegExp(`(${highlight})`, 'gi'), '<<MARK>>$1<</MARK>>')
-    : tc.name
+  // Test names come from CI artifacts, so render them as text, never as HTML.
+  // The highlight term is escaped so regex characters in it match literally.
+  const parts = highlight
+    ? tc.name.split(new RegExp(`(${highlight.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi'))
+    : [tc.name]
 
   return (
     <div
@@ -101,12 +103,16 @@ function TestCaseRow({ tc, highlight }: { tc: TestCase; highlight?: string }) {
             isFail && 'text-red-300',
             isSkip && 'text-yellow-300/70',
           )}
-          dangerouslySetInnerHTML={{
-            __html: name
-              .replace(/<<MARK>>/g, '<mark class="bg-yellow-400/30 text-yellow-200 rounded px-0.5">')
-              .replace(/<\/MARK>>/g, '</mark>'),
-          }}
-        />
+        >
+          {parts.map((part, i) =>
+            // split() with a capture group puts the matches at odd indexes
+            i % 2 === 1 ? (
+              <mark key={i} className="bg-yellow-400/30 text-yellow-200 rounded px-0.5">{part}</mark>
+            ) : (
+              part
+            ),
+          )}
+        </span>
         {tc.time > 0 && (
           <span className="ml-auto shrink-0 text-[10px] text-muted-foreground">
             {tc.time.toFixed(1)}s
