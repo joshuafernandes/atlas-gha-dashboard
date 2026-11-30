@@ -227,7 +227,7 @@ pushes it to Docker Hub as `<DOCKERHUB_USERNAME>/atlas-github-dashboard`. PRs ar
 
 | Tag | When |
 |-----|------|
-| `1.2.3`, `1.2`, `1`, `latest`, `sha-<short>` | tag `1.2.3` |
+| `1.2.3`, `latest`, `sha-<short>` | tag `1.2.3` |
 | `<branch>`, `sha-<short>` | manual run (workflow_dispatch) |
 
 Setup (Settings → Environments → `dockerhub`):
