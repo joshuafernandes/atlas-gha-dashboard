@@ -1,6 +1,6 @@
 import { TestFailures } from '@/components/common/TestFailures'
 
-export const metadata = { title: 'Test Failures · GHA Dashboard' }
+export const metadata = { title: 'Test Failures · Atlas GitHub Dashboard' }
 
 interface Props {
   searchParams: Promise<Record<string, string | undefined>>

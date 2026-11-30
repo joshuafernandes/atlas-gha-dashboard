@@ -1,5 +1,5 @@
 //
-// GET /api/dependabot-alerts
+// GET /api/dependency-alerts
 //
 // Returns open Dependabot vulnerability alerts for all configured repos.
 //
@@ -18,7 +18,7 @@ import { fetchAllDependabotAlerts } from '@/lib/github'
 import { getCached, setCached } from '@/lib/cache'
 import type { DependabotAlert, DependabotAlertsApiResponse } from '@/types'
 
-const CACHE_KEY = 'dependabot-alerts'
+const CACHE_KEY = 'dependency-alerts'
 const CACHE_TTL_MS = 10 * 60_000  // 10 minutes
 
 export async function GET() {
@@ -36,7 +36,7 @@ export async function GET() {
   }
 
   try {
-    const repos = getRepos()
+    const repos = await getRepos()
     const { alerts, unavailableRepos } = await fetchAllDependabotAlerts(repos)
     const entry = setCached(CACHE_KEY, { alerts, unavailableRepos }, CACHE_TTL_MS)
     const response: DependabotAlertsApiResponse = { alerts, unavailableRepos, updatedAt: entry.updatedAt }

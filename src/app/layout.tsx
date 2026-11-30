@@ -6,7 +6,7 @@ import { Providers } from './providers'
 const inter = Inter({ subsets: ['latin'] })
 
 export const metadata: Metadata = {
-  title: 'GHA Dashboard',
+  title: 'Atlas GitHub Dashboard',
   description: 'GitHub Actions PR workflow dashboard',
 }
 

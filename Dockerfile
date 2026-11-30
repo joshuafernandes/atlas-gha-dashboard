@@ -1,5 +1,5 @@
 # 
-# GHA Dashboard — multi-stage Dockerfile
+# Atlas GitHub Dashboard — multi-stage Dockerfile
 #
 # Stage 1 (deps)    — install Node 24 + npm dependencies on ubuntu:24.04
 # Stage 2 (builder) — copy source, run `next build` (produces standalone output)

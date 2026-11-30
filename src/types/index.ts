@@ -341,7 +341,7 @@ export interface SecretScanApiResponse {
   updatedAt: string
 }
 
-/** Response from GET /api/dependabot-alerts */
+/** Response from GET /api/dependency-alerts */
 export interface DependabotAlertsApiResponse {
   alerts: DependabotAlert[]
   unavailableRepos: string[]  // repos where Dependabot alerts are not enabled / no access
