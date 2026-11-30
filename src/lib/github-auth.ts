@@ -71,7 +71,7 @@ async function resolveInstallationId(owner: string, jwt: string): Promise<number
     headers: {
       Authorization: `Bearer ${jwt}`,
       Accept: 'application/vnd.github.v3+json',
-      'User-Agent': 'gha-dashboard',
+      'User-Agent': 'atlas-github-dashboard',
     },
   })
   if (!res.ok) throw new Error(`GitHub App: failed to list installations (${res.status})`)
@@ -100,7 +100,7 @@ async function fetchInstallationToken(owner: string, config: AppConfig): Promise
     headers: {
       Authorization: `Bearer ${jwt}`,
       Accept: 'application/vnd.github.v3+json',
-      'User-Agent': 'gha-dashboard',
+      'User-Agent': 'atlas-github-dashboard',
     },
   })
   if (!res.ok) {

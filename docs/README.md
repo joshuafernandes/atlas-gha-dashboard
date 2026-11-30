@@ -1,27 +1,34 @@
 
-# Atlas
+# Atlas — GitHub Actions & Security Dashboard
 
-To give you an overview of your GHA workflows, secret scanning, code scanning, PRs etc. CircleCI has
-something like this but GHA doesn't so... this is my attempt at a dashboard of sorts.
+**A self-hosted GitHub Actions and security dashboard for multiple repos: CI status, workflow
+analytics, PRs, and Dependabot, code scanning and secret scanning alerts with fix guidance.**
 
-This uses Next.js 15 for a dashboard app to monitor GitHub Actions CI across multiple repos. Shows
-open PRs with live build status, workflow analytics, code scanning alerts, and Dependabot secrets.
+GitHub's built-in views make it hard to see CI health across many repositories at once. CircleCI has
+a dashboard like this but GitHub Actions doesn't, so... this is my attempt at one.
+
+Atlas is a Next.js 15 (Node 24) app that monitors GitHub Actions CI across multiple repos. It shows:
+
+- Open pull requests with live build status, failed jobs and review state
+- Workflow analytics: success rate, duration, re-run rate and runs per day
+- Test failures parsed from JUnit artifacts and check run annotations
+- Dependabot, code scanning and secret scanning alerts, each with a "How to fix" panel suggesting
+  concrete remediation steps
 
 Note:
-- We've use the app router here, (hence no `pages`) owing to the nested layouts design, async/await
-to fetch data and so on. `app` is the routing root, and each folder with a `page.tsx` is a route
-eg `app/prs` etc.
-- (dashboard) folder is a route group, used here to share the
-dashboard layout (src/app/(dashboard)/layout.tsx) across those routes.
-- 
+- We use the app router here (hence no `pages`), owing to the nested layouts design, async/await
+to fetch data and so on. `app` is the routing root, and each folder with a `page.tsx` is a route,
+e.g. `app/prs`.
+- The `(dashboard)` folder is a route group, used here to share the
+dashboard layout (`src/app/(dashboard)/layout.tsx`) across those routes.
 
-## Screenshots joshuafernandes/atlas-gha-dashboard/tree/master/docs
+## Screenshots
 
-Dashboard - PRs
-![alt gha-dashboard-prs](https://github.com/joshuafernandes/atlas-gha-dashboard/blob/master/docs/img/gha-dashboard-prs.jpg?raw=true)
+Pull requests with CI status
+![Atlas GitHub Actions dashboard: pull requests with live CI build status](https://github.com/joshuafernandes/atlas-gha-dashboard/blob/master/docs/img/gha-dashboard-prs.jpg?raw=true)
 
-Dashboard - workflows
-![alt gha-dashboard-workflows](https://github.com/joshuafernandes/atlas-gha-dashboard/blob/master/docs/img/gha-dashboard-workflows.jpg?raw=true)
+Workflow analytics
+![Atlas GitHub Actions dashboard: workflow success rate and duration analytics](https://github.com/joshuafernandes/atlas-gha-dashboard/blob/master/docs/img/gha-dashboard-workflows.jpg?raw=true)
 
 
 ## Folder layout
@@ -189,7 +196,7 @@ Opens at [http://localhost:3000](http://localhost:3000). Hot-reload is on via Tu
 
 #### 4.1 Build
 ```bash
-docker build -t gha-dashboard .
+docker build -t atlas-github-dashboard .
 ```
 
 #### 4.2 Run
@@ -202,12 +209,45 @@ docker run -p 3000:3000 \
   -e GOOGLE_CLIENT_SECRET=xxx \
   -e NEXTAUTH_SECRET=xxx \
   -e NEXTAUTH_URL=http://localhost:3000 \
-  gha-dashboard
+  atlas-github-dashboard
 ```
+
+The image has a `HEALTHCHECK` against the unauthenticated `/api/healthz` endpoint.
 
 #### 4.3 Docker Hub (CI)
 
-Pushing to `main` or tagging `v*` triggers the GitHub Actions workflow which builds a multi-platform
-image (`linux/amd64` + `linux/arm64`) and pushes to Docker Hub.
+Pushing to `master` or tagging `vX.Y.Z` triggers `.github/workflows/docker.yml`, which builds a
+multi-platform image (`linux/amd64` + `linux/arm64`) with SBOM + provenance attestations and pushes
+it to Docker Hub as `<DOCKERHUB_USERNAME>/atlas-github-dashboard`. PRs build the image but don't push.
 
-Requires two repo secrets: `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN`.
+| Tag | When |
+|-----|------|
+| `latest`, `master`, `sha-<short>` | push to `master` |
+| `1.2.3`, `1.2`, `1`, `sha-<short>` | tag `v1.2.3` |
+
+Setup (Settings → Environments → `dockerhub`):
+
+| Name | Type | Value |
+|------|------|-------|
+| `DOCKERHUB_USERNAME` | **Variable** | Docker Hub user or org that owns the repo |
+| `DOCKERHUB_TOKEN` | Secret | Docker Hub access token with *Read & Write* scope |
+
+`DOCKERHUB_USERNAME` must be a variable, not a secret: it's part of the image name, and GitHub
+strips step outputs that contain secret values, which would leave the build with no tags.
+
+## 5. Security remediation guidance
+
+Each alert on the security pages has a collapsible **How to fix** panel (logic in
+`src/lib/remediation.ts`), built purely from data the GitHub API already returns:
+
+- **Dependabot** — upgrade commands for the detected package manager (npm/yarn/pnpm, pip/poetry/uv,
+  Maven/Gradle, Go, Cargo, Bundler, NuGet, Composer, Actions), with override/resolution/constraint
+  snippets for transitive dependencies and mitigation steps when no patch exists. Each repo also gets a
+  **Fix plan** that groups alerts by package, so you can see e.g. "3 upgrades resolve 11 of 12 alerts".
+  Urgency takes severity, runtime-vs-dev scope and EPSS exploit probability into account.
+- **Code scanning** — rule-specific fixes for CodeQL's GitHub Actions queries (missing permissions,
+  unpinned actions, expression injection, untrusted checkout, …), CWE-based guidance otherwise, plus the
+  scanning tool's own help text and links to the rule docs and CWE entry.
+- **Secret scanning** — revoke/rotate steps with a direct link to the provider's key management page for
+  common secret types, prioritised by validity (still valid / revoked), public leaks and push-protection
+  bypasses.

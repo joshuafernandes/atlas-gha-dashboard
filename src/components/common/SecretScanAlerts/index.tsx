@@ -15,6 +15,8 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useRepoFilter } from '@/components/common/RepoFilter/context'
 import { formatDistanceToNow } from '@/lib/date'
 import { cn } from '@/lib/utils'
+import { secretScanRemediation } from '@/lib/remediation'
+import { RemediationPanel } from '@/components/common/Remediation'
 import type { SecretScanAlert, SecretScanApiResponse } from '@/types'
 
 const fetcher = (url: string) => fetch(url).then((r) => r.json())
@@ -26,6 +28,11 @@ const RESOLUTION_STYLES: Record<string, { label: string; className: string }> = 
   wont_fix:       { label: "Won't fix",      className: 'bg-muted text-muted-foreground border-border' },
   revoked:        { label: 'Revoked',         className: 'bg-green-500/20 text-green-500 border-green-500/30' },
   used_in_tests:  { label: 'Used in tests',   className: 'bg-muted text-muted-foreground border-border' },
+}
+
+const VALIDITY_STYLES: Record<'active' | 'inactive', { label: string; className: string }> = {
+  active:   { label: 'Still valid', className: 'bg-red-600/20 text-red-500 border-red-500/30' },
+  inactive: { label: 'No longer valid', className: 'bg-green-500/20 text-green-500 border-green-500/30' },
 }
 
 function AlertRow({ alert }: { alert: SecretScanAlert }) {
@@ -63,12 +70,32 @@ function AlertRow({ alert }: { alert: SecretScanAlert }) {
               {res.label}
             </span>
           )}
+          {alert.validity !== 'unknown' && (
+            <span className={cn(
+              'inline-flex items-center rounded border px-1.5 py-0.5 text-[10px]',
+              VALIDITY_STYLES[alert.validity].className,
+            )}>
+              {VALIDITY_STYLES[alert.validity].label}
+            </span>
+          )}
+          {alert.publicly_leaked && (
+            <span className="inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] bg-red-600/20 text-red-500 border-red-500/30">
+              Publicly leaked
+            </span>
+          )}
+          {alert.push_protection_bypassed && (
+            <span className="inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] bg-orange-500/20 text-orange-400 border-orange-400/30">
+              Push protection bypassed
+            </span>
+          )}
         </div>
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
           <span className="font-mono opacity-60">{alert.secret_type}</span>
           <span className="opacity-30">·</span>
           <span className="shrink-0">found {formatDistanceToNow(alert.created_at)}</span>
         </div>
+
+        <RemediationPanel remediation={secretScanRemediation(alert)} />
       </div>
 
       {/* Repo label */}
